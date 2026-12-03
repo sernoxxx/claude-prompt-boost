@@ -26,20 +26,29 @@ gets is the one you saw.
 
 The rewrite is a real model call, but it goes through the `claude` CLI you
 already have, on the login you already have. No key, no separate billing. It
-adds about 8 seconds before your prompt comes back sharpened.
+adds about 2–3 seconds before your prompt comes back sharpened.
 
 The rewriter runs in a config dir of its own (`~/.claude/boost-child`), so your
 session hooks do not fire inside it — with them loaded a child session blocks on
-a permission prompt and takes 40 seconds instead of 8.
+a permission prompt and takes 40 seconds instead of a few.
 
 Set `model` to an Anthropic model id and it goes through the API instead, if you
 have `ANTHROPIC_API_KEY` set: faster, billed per token. If the rewrite fails or
 times out, your original prompt goes through untouched. Nothing breaks either
 way.
 
-**Sonnet is the default rewriter, not Haiku.** Haiku is faster but keeps
-answering the request or asking clarifying questions instead of rewriting it —
-"rewrite this without answering it" turns out to need the bigger model.
+**Haiku 5.5 at high effort is the default rewriter.** It runs with no tools and
+no MCP servers, so a rewrite is one model turn — about 2–3 seconds — and it
+rewrites instead of answering or asking back. Pick `sonnet` in the picker if you
+want the bigger model.
+
+### It sees a little context
+
+The rewriter gets the last three of your prompts and the end of the last reply
+(capped at a few hundred tokens), so "fix that", "this" or "the bug" can be
+resolved — but only when the context makes the meaning unambiguous. Nothing from
+the context is copied into the rewrite unless your request points at it, and it
+never invents files, steps or requirements.
 
 ## Install
 
@@ -48,7 +57,7 @@ answering the request or asking clarifying questions instead of rewriting it —
 /plugin install claude-prompt-boost
 ```
 
-That gives you the `/boost` and `/boost-mini` commands and the
+That gives you the `/boost`, `/boost-mini` and `/no-boost` commands and the
 `/boost <prompt>` shortcut.
 
 ## Use
@@ -57,6 +66,7 @@ That gives you the `/boost` and `/boost-mini` commands and the
 /boost                 the picker: strength, kind, rewriter, translation
 /boost <prompt>        rewrite this prompt and drop it in your input box
 /boost-mini <prompt>   same, but grammar and sentence structure only
+/no-boost <message>    send this one message as typed, no rewrite or translation
 ```
 
 The picker is the only way to change settings. There is no `/boost ultra`, no
@@ -71,27 +81,31 @@ The picker writes `~/.claude/boost.json`, read fresh on every prompt:
 ```json
 {
   "level": "full",
-  "mode": "rewrite",
+  "mode": "english",
   "style": "",
-  "model": "sonnet",
+  "model": "claude-haiku-5-5",
+  "effort": "high",
   "auto": "off",
-  "translate": ""
+  "translate": "",
+  "terms": ""
 }
 ```
 
 | Key | Values | What it does |
 |---|---|---|
 | `level` | `off` `lite` `full` `ultra` | How far to push it. `lite` changes as little as possible; `full` marks filled gaps as assumptions; `ultra` adds the biggest risk in the request. |
-| `mode` | `rewrite` `brief` `context` `mini` | What the rewrite turns into — see below. |
+| `mode` | `english` `rewrite` `brief` `context` `mini` | What the rewrite turns into — see below. |
 | `style` | free text | Extra steering for the rewriter, e.g. `"prefer the smallest change that works"`. |
-| `model` | `sonnet` `haiku` `opus`, or an API model id | Who rewrites. CLI aliases run on your subscription. |
-| `auto` | `off` `on` | With `on`, every plain prompt is rewritten (same `level`, `mode`, `model`) and the rewrite is passed to the model next to your original, marked as the sharpened version. Adds about 4–5 s per prompt. Short replies, questions and slash commands are skipped. |
+| `model` | `claude-haiku-5-5` `sonnet` `opus`, or an API model id | Who rewrites. Through the CLI it runs on your subscription. |
+| `effort` | `low` `medium` `high` | Reasoning effort of the rewriter (default `high`). |
+| `auto` | `off` `on` | With `on`, every plain prompt is rewritten (same `level`, `mode`, `model`) and the rewrite is passed to the model next to your original, marked as the sharpened version. Adds about 2–3 s per prompt. Short replies, questions and slash commands are skipped — except in `english` mode, which rewrites every prompt, however short. Prefix a message with `/no-boost` to send it untouched. |
 | `translate` | `""` `en` | With `en`, every prompt that is not already English also reaches the model in English — no `/boost` needed, nothing blocked. `/boost` rewrites come out in English too. |
-| `translate_model` | `sonnet` `haiku` … | Who translates. Sonnet takes about 2–3 s. |
+| `translate_model` | `claude-haiku-5-5` `sonnet` … | Who translates. |
+| `terms` | free text | Names the rewriter and translator must spell exactly, e.g. `"herdr, Vercel, Claude Code ('Cloud Code' -> Claude Code)"`. Handy when you dictate. |
 | `timeout` | seconds (default 25) | Past this, your original prompt goes through. Keep the hook timeout in `settings.json` above it. |
 
-`/boost` covers `level`, `mode`, `model`, `auto` and `translate`; `style`, `timeout` and
-`translate_model` are edited in the file.
+`/boost` covers `level`, `mode`, `model`, `auto` and `translate`; `style`, `effort`, `terms`,
+`timeout` and `translate_model` are edited in the file.
 
 ### Translate every prompt
 
@@ -101,10 +115,11 @@ gets your original plus the translation in a `<prompt-in-english>` block. Slash
 commands, one-word replies and prompts that are already English are left alone.
 If the translation fails, the prompt goes through untouched.
 
-### The four kinds
+### The five kinds
 
 | Mode | Your request becomes |
 |---|---|
+| `english` | The same request in clean, professional English, whatever language you typed it in — grammar and dictation fixed, nothing added. A sentence with a word that still looks misheard is kept in your original language instead of guessed. `level` is ignored |
 | `rewrite` | A precise request naming the target and the artifact that should exist afterwards |
 | `brief` | `Goal:` / `Done:` / `Assume:` / `Not:` — what to do, the check that proves it, the gap it filled, the scope fence |
 | `context` | The same request with the implicit parts spelled out |

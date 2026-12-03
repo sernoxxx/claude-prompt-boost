@@ -1,6 +1,6 @@
 {
   "name": "claude-prompt-boost",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "Rewrites your prompt before the model sees it, on your Claude subscription - no API key. Shapes nothing else about the answer.",
   "author": {
     "name": "sernoxxx",
